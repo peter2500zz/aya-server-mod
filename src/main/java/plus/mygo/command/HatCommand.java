@@ -3,6 +3,7 @@ package plus.mygo.command;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,7 +28,7 @@ public class HatCommand {
                 // 声明任何来源都可执行，非玩家由 execute 中的 getPlayerOrException() 拦下。
                 // 不可改用 requires(isPlayer)：那会让本指令被标记为受限指令，
                 // 玩家点击聊天里的按钮时会弹出提权确认框（详见 CLAUDE.md「命令编写规范」）。
-                .requires(Commands.hasPermission(Commands.LEVEL_ALL))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
                 .executes(HatCommand::execute)
             )
         );

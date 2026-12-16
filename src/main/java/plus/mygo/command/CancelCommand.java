@@ -3,6 +3,7 @@ package plus.mygo.command;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
@@ -17,7 +18,7 @@ import plus.mygo.tpa.TpaRequests;
  * 并通知对方请求已被撤销。
  * <p>
  * 请求之间互不排斥（见 {@link TpaRequests}），自己同一时刻可能有多条在途请求，
- * 因此必须指明撤销的是发给谁的那一条。玩家名的补全由 {@link TpaRequests#suggestOutgoing} 提供，
+ * 因此必须指明撤销的是发给谁的那一条。玩家名的补全由 {@link TpaRequests#SUGGEST_OUTGOING} 提供，
  * <b>只列出自己已发出且仍待回应的目标玩家</b>，而非全体在线玩家。
  * <p>
  * 也可以点击发起请求时回执里的【撤销】按钮，该按钮会把已填好玩家名的本指令填入聊天栏，
@@ -41,12 +42,12 @@ public class CancelCommand {
                 // 声明任何来源都可执行，非玩家由 execute 中的 getPlayerOrException() 拦下。
                 // 不可改用 requires(isPlayer)：那会让本指令被标记为受限指令，
                 // 玩家点击聊天里的按钮时会弹出提权确认框（详见 CLAUDE.md「命令编写规范」）。
-                .requires(Commands.hasPermission(Commands.LEVEL_ALL))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
                 .then(Commands.argument(ARG_PLAYER, EntityArgument.player())
                     // 覆盖 EntityArgument 自带的「全体在线玩家」补全，改为只列出自己已发出请求的目标。
-                    // 自定义 SuggestionProvider 未在 SuggestionProviders 中注册，
-                    // 因而在命令树数据包里被标记为 ASK_SERVER，客户端会回头向服务端索取补全。
-                    .suggests(TpaRequests::suggestOutgoing)
+                    // 由 SuggestionProviders.serverOnly 包装为服务端补全（序列化为 AskServer），
+                    // 客户端会回头向服务端索取补全。
+                    .suggests(TpaRequests.SUGGEST_OUTGOING)
                     .executes(CancelCommand::execute)
                 )
             )

@@ -1,12 +1,13 @@
 package plus.mygo.command;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import net.minecraft.server.level.ServerPlayer;
 import plus.mygo.i18n.Messages;
 import plus.mygo.tpa.TpaRequests;
@@ -17,7 +18,7 @@ import plus.mygo.tpa.TpaRequests;
  * 仅限玩家执行。拒绝指定玩家发给自己的传送请求，可选附带一句原因转达给对方。
  * <p>
  * 请求之间互不排斥（见 {@link TpaRequests}），同一时刻可能有多人在等自己回应，
- * 因此必须指明拒绝的是谁。玩家名的补全由 {@link TpaRequests#suggestIncoming} 提供，
+ * 因此必须指明拒绝的是谁。玩家名的补全由 {@link TpaRequests#SUGGEST_INCOMING} 提供，
  * <b>只列出此刻正在等待自己回应的发起者</b>，而非全体在线玩家。
  * <p>
  * 用法：{@code /reject <玩家>} 或 {@code /reject <玩家> <原因>}。
@@ -45,17 +46,18 @@ public class RejectCommand {
                 // 声明任何来源都可执行，非玩家由 execute 中的 getPlayerOrException() 拦下。
                 // 不可改用 requires(isPlayer)：那会让本指令被标记为受限指令，
                 // 玩家点击聊天里的按钮时会弹出提权确认框（详见 CLAUDE.md「命令编写规范」）。
-                .requires(Commands.hasPermission(Commands.LEVEL_ALL))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
                 .then(Commands.argument(ARG_PLAYER, EntityArgument.player())
                     // 覆盖 EntityArgument 自带的「全体在线玩家」补全，改为只列出等待自己回应的人。
-                    // 自定义 SuggestionProvider 未在 SuggestionProviders 中注册，
-                    // 因而在命令树数据包里被标记为 ASK_SERVER，客户端会回头向服务端索取补全。
-                    .suggests(TpaRequests::suggestIncoming)
+                    // 由 SuggestionProviders.serverOnly 包装为服务端补全（序列化为 AskServer），
+                    // 客户端会回头向服务端索取补全。
+                    .suggests(TpaRequests.SUGGEST_INCOMING)
                     // 只给玩家名：拒绝但不说明原因
                     .executes(context -> execute(context, null))
-                    // greedyString 吞掉其后全部文本，因此原因可以包含空格，且无需引号
-                    .then(Commands.argument(ARG_REASON, StringArgumentType.greedyString())
-                        .executes(context -> execute(context, StringArgumentType.getString(context, ARG_REASON)))
+                    // 26.4 起 Commands.argument 要求参数类型实现 SerializableArgument；
+                    // StringArgument.greedyString() 封装了 greedyString，吞掉其后全部文本，原因可含空格且无需引号
+                    .then(Commands.argument(ARG_REASON, StringArgument.greedyString())
+                        .executes(context -> execute(context, StringArgument.getString(context, ARG_REASON)))
                     )
                 )
             )

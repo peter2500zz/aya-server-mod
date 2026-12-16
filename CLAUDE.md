@@ -2,8 +2,8 @@
 
 ## 环境
 
-- Minecraft 26.3（Mojang 官方映射，已去混淆，**不使用 Yarn**）
-- Fabric Loader 0.19.5 / Fabric API 0.161.0+26.3 / Loom 1.17 / Gradle 9.5.1
+- Minecraft 26.4（Mojang 官方映射，已去混淆，**不使用 Yarn**）
+- Fabric Loader 0.20.1 / Fabric API 0.169.4+26.4 / Loom 1.19 / Gradle 9.8.2
 - Java 25
 
 ### 构建产物命名
@@ -151,7 +151,7 @@ src/main/java/plus/mygo/
 
 ## 命令编写规范
 
-- 所有命令统一用 `.requires(Commands.hasPermission(Commands.LEVEL_ALL))`，
+- 所有命令统一用 `.requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))`，
   执行者身份在 `execute()` 里用 `getPlayerOrException()` 校验。
 - **禁止使用 `.requires(CommandSourceStack::isPlayer)`**，理由见下。
 - tick 换算：`秒数 * 20`，常量用具名 `static final int` 声明。
@@ -177,8 +177,8 @@ return !node.getRequirement().test(this.noPermissionSource);
 `isPlayer` 对那个合成来源必然返回 `false`（其 `entity == null`），
 于是本模组每一条命令都会被误标为高危受限指令。
 
-`Commands.LEVEL_ALL` 即 `PermissionCheck.AlwaysPass.INSTANCE`，对任何来源恒真，
-因此 `Commands.hasPermission(Commands.LEVEL_ALL)` 能如实声明「本指令无需任何权限」。
+`CommandPermissionLevels.LEVEL_ALL` 即 `PermissionCheck.AlwaysPass.INSTANCE`，对任何来源恒真，
+因此 `Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL)` 能如实声明「本指令无需任何权限」。
 
 代价是控制台补全里能看到这些命令，非玩家执行时由 `getPlayerOrException()` 抛出原版
 本地化错误 `permissions.requires.player`（"A player is required to run this command here"）。
