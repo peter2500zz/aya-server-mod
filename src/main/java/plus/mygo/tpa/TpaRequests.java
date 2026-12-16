@@ -1,13 +1,15 @@
 package plus.mygo.tpa;
 
 import com.mojang.brigadier.context.CommandContext;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -62,7 +64,7 @@ import java.util.concurrent.CompletableFuture;
  * <b>请求之间互不排斥。</b>唯一性只落在<b>（发起者, 目标）二元组</b>上：
  * 同一玩家可以同时收到多人的请求，也可以同时向多人发出请求，各自独立计时、独立失效。
  * 因此三条回应指令都必须指定对方是谁 —— 玩家名由聊天里的按钮预先填好，
- * 手动输入时则由 {@link #suggestIncoming} / {@link #suggestOutgoing} 提供经过筛选的补全。
+ * 手动输入时则由 {@link #SUGGEST_INCOMING} / {@link #SUGGEST_OUTGOING} 提供经过筛选的补全。
  * 唯一被拒绝的重复情形是向<b>同一</b>目标重复发起，此时提示发起者先撤销。
  * <p>
  * <b>计时与失效。</b>倒计时与在线校验都在服务端 tick 中完成
@@ -504,51 +506,46 @@ public final class TpaRequests {
     /**
      * {@code /accept} 与 {@code /reject} 的玩家参数补全：只列出<b>此刻正在等待自己回应</b>的发起者。
      * <p>
-     * 该补全依赖服务端的运行时状态，客户端无从得知。原版对未注册的自定义
-     * {@code SuggestionProvider} 一律在命令树数据包中标记为 {@code ASK_SERVER}
-     * （见 {@code SuggestionProviders.getName}），客户端据此回头向服务端索取补全，
-     * 因此本方法会在服务端被调用。
-     *
-     * @param context Brigadier 提供的指令上下文，其来源即请求补全的玩家
-     * @param builder 补全结果收集器
-     * @return 填入候选玩家名后的补全结果
+     * 该补全依赖服务端的运行时状态，客户端无从得知。Minecraft 26.4 起，命令树在构建补全树
+     * （{@code SuggestionBox}）时强制校验自定义补全必须经由 {@code CustomSuggestion} 包装，
+     * 裸 Brigadier {@code SuggestionProvider} 会在注册阶段抛出 {@code UnsupportedOperationException}；
+     * 通过 {@link SuggestionProviders#serverOnly} 包装后，其序列化形态为 {@code AskServer.INSTANCE}，
+     * 客户端会据此向服务端索取补全。
      */
-    public static CompletableFuture<Suggestions> suggestIncoming(
-            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-        return suggestCounterparts(context, builder, true);
-    }
+    public static final SuggestionProvider<CommandSourceStack> SUGGEST_INCOMING =
+            SuggestionProviders.serverOnly((server, context, builder) ->
+                    suggestCounterparts(server, context, builder, true));
 
     /**
      * {@code /cancel} 的玩家参数补全：只列出<b>自己已发出且仍待回应</b>的目标玩家。
-     *
-     * @param context Brigadier 提供的指令上下文，其来源即请求补全的玩家
-     * @param builder 补全结果收集器
-     * @return 填入候选玩家名后的补全结果
+     * <p>
+     * 包装方式与原因同 {@link #SUGGEST_INCOMING}。
      */
-    public static CompletableFuture<Suggestions> suggestOutgoing(
-            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-        return suggestCounterparts(context, builder, false);
-    }
+    public static final SuggestionProvider<CommandSourceStack> SUGGEST_OUTGOING =
+            SuggestionProviders.serverOnly((server, context, builder) ->
+                    suggestCounterparts(server, context, builder, false));
 
     /**
      * 补全的共同实现：在待处理请求表中筛出与执行者相关的那一侧，列出对方的玩家名。
      *
-     * @param context  指令上下文
+     * @param server   服务器实例，由 {@code ServerOnlyCustomSuggestion} 注入，用于按 UUID 解析在线玩家
+     * @param context  指令补全上下文
      * @param builder  补全结果收集器
      * @param incoming {@code true} 列出发给执行者的请求之发起者；
      *                 {@code false} 列出执行者发出的请求之目标
      * @return 补全结果；来源不是玩家时返回空结果
      */
     private static CompletableFuture<Suggestions> suggestCounterparts(
-            CommandContext<CommandSourceStack> context, SuggestionsBuilder builder, boolean incoming) {
+            MinecraftServer server,
+            CommandContext<? extends SuggestionContext> context,
+            SuggestionsBuilder builder,
+            boolean incoming) {
         // 控制台等非玩家来源没有「自己的请求」可言，直接给空补全
-        ServerPlayer viewer = context.getSource().getPlayer();
-        if (viewer == null) {
+        if (!(context.getSource().entity() instanceof ServerPlayer viewer)) {
             return builder.buildFuture();
         }
 
         UUID viewerId = viewer.getUUID();
-        MinecraftServer server = viewer.level().getServer();
 
         List<String> names = new ArrayList<>();
         for (RequestKey key : PENDING.keySet()) {
@@ -566,7 +563,7 @@ public final class TpaRequests {
             }
         }
         // suggest() 会按玩家已输入的前缀自行过滤，无需在此预筛
-        return SharedSuggestionProvider.suggest(names, builder);
+        return SuggestionContext.suggest(names, builder);
     }
 
     /**

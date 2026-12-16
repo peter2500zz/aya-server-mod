@@ -1,11 +1,12 @@
 package plus.mygo.command;
 
-import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.minecraft.commands.CommandPermissionLevels;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.BooleanArgument;
 import net.minecraft.server.level.ServerPlayer;
 import plus.mygo.tpa.AutoAcceptTpa;
 
@@ -38,11 +39,12 @@ public class AutoAcceptTpaCommand {
                 // 声明任何来源都可执行，非玩家由 execute 中的 getPlayerOrException() 拦下。
                 // 不可改用 requires(isPlayer)：那会让本指令被标记为受限指令，
                 // 玩家点击聊天里的按钮时会弹出提权确认框（详见 CLAUDE.md「命令编写规范」）。
-                .requires(Commands.hasPermission(Commands.LEVEL_ALL))
+                .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_ALL))
                 // 不带参数：查询当前状态
                 .executes(AutoAcceptTpaCommand::report)
-                .then(Commands.argument(ARG_ENABLED, BoolArgumentType.bool())
-                    // BoolArgumentType 自带 true / false 两项补全，无需另行提供
+                .then(Commands.argument(ARG_ENABLED, BooleanArgument.bool())
+                    // 26.4 起 Commands.argument 要求参数类型实现 SerializableArgument，
+                    // BooleanArgument.bool() 封装了 BoolArgumentType，自带 true / false 两项补全
                     .executes(AutoAcceptTpaCommand::set)
                 )
             )
@@ -62,7 +64,7 @@ public class AutoAcceptTpaCommand {
         // 来源不是玩家时在此抛出原版本地化错误（permissions.requires.player）
         ServerPlayer player = context.getSource().getPlayerOrException();
 
-        return AutoAcceptTpa.set(player, BoolArgumentType.getBool(context, ARG_ENABLED));
+        return AutoAcceptTpa.set(player, BooleanArgument.getBool(context, ARG_ENABLED));
     }
 
     /**
